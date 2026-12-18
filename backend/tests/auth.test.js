@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+
+process.env.DATABASE_URL = "postgres://localhost/test";
+process.env.SUPABASE_URL = "https://example.invalid";
+process.env.SUPABASE_PUBLISHABLE_KEY = "test";
+const { default: app } = await import("../src/app.js");
+const { default: prisma } = await import("../src/config/prisma.js");
+
+test("private routes use the verified account", async (t) => {
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const request = globalThis.fetch;
+  const api = "http://127.0.0.1:" + server.address().port + "/api";
+  const ownerId = "201714da-e032-463a-bb4d-e583b53b0971";
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url.href, "https://example.invalid/auth/v1/user");
+    return options.headers.Authorization === "Bearer valid"
+      ? Response.json({ id: ownerId, email: "test@example.com" })
+      : new Response(null, { status: 401 });
+  });
+  const original = prisma.reconciliationRun.findMany;
+  t.after(() => { prisma.reconciliationRun.findMany = original; });
+  prisma.reconciliationRun.findMany = async ({ where }) => {
+    assert.deepEqual(where, { ownerId });
+    return [];
+  };
+  assert.equal((await request(api + "/health")).status, 200);
+  assert.equal((await request(api + "/reconcile/preview", { method: "POST" })).status, 401);
+  assert.equal((await request(api + "/runs")).status, 401);
+  assert.equal((await request(api + "/runs", { headers: { Authorization: "Bearer invalid" } })).status, 401);
+  assert.equal((await request(api + "/runs?ownerId=other", { headers: { Authorization: "Bearer valid" } })).status, 200);
+
+  const create = prisma.reconciliationRun.create;
+  t.after(() => { prisma.reconciliationRun.create = create; });
+  let saves = 0;
+  prisma.reconciliationRun.create = async ({ data }) => {
+    assert.equal(data.ownerId, ownerId);
+    assert.equal(data.results.create[0].evidence.related.length, 3);
+    saves++;
+    return { id: "saved" };
+  };
+  const body = new FormData();
+  const plan = [];
+  function add(role, csv, mapping) {
+    body.append("files", new Blob([csv]), role + ".csv");
+    plan.push({ role, mapping, join: role === "registrations" ? null :
+      { parent: "registrations", source: "Ref", target: "Reg No" } });
+  }
+  add("registrations", "Reg No,Due\nR1,10", { registration_id: "Reg No", amount_due: "Due" });
+  add("payments", "Ref,Tx,Paid,State\nR1,TX1,10,SUCCESS", { transaction_id: "Tx", amount: "Paid", status: "State" });
+  add("attendees", "Ref,Person\nR1,A", { attendee_id: "Person" });
+  add("tickets", "Ref,Ticket\nR1,B", { ticket_id: "Ticket" });
+  add("reference", "Ref,Code\nR1,C", { reference_id: "Code" });
+  body.append("plan", JSON.stringify(plan));
+  async function post(path) {
+    const response = await request(api + "/reconcile/datasets" + path, {
+      method: "POST", headers: { Authorization: "Bearer valid" }, body
+    });
+    const result = await response.json();
+    assert.ok(response.ok, result.message);
+    return result.data;
+  }
+  assert.equal((await post("/preview")).length, 5);
+  assert.equal((await post("/review")).payments, 1);
+  assert.equal(saves, 0);
+  assert.equal((await post("")).summary.MATCHED, 1);
+  assert.equal(saves, 1);
+});

@@ -1,0 +1,11 @@
+{
+  "name": "matchledger",
+  "private": true,
+  "workspaces": ["backend"],
+  "scripts": {
+    "dev": "concurrently -k -n frontend,backend \"npm run dev --prefix frontend\" \"npm run dev --prefix backend\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
