@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 
+process.env.CSV_MAX_ROWS = "10";
 process.env.DATABASE_URL = "postgres://localhost/test";
 process.env.SUPABASE_URL = "https://example.invalid";
 process.env.SUPABASE_PUBLISHABLE_KEY = "test";
@@ -33,15 +34,32 @@ test("private routes use the verified account", async (t) => {
   assert.equal((await request(api + "/runs", { headers: { Authorization: "Bearer invalid" } })).status, 401);
   assert.equal((await request(api + "/runs?ownerId=other", { headers: { Authorization: "Bearer valid" } })).status, 200);
 
-  const create = prisma.reconciliationRun.create;
-  t.after(() => { prisma.reconciliationRun.create = create; });
   let saves = 0;
-  prisma.reconciliationRun.create = async ({ data }) => {
-    assert.equal(data.ownerId, ownerId);
-    assert.equal(data.results.create[0].evidence.related.length, 3);
-    saves++;
-    return { id: "saved" };
-  };
+  const transaction = prisma.$transaction;
+  t.after(() => { prisma.$transaction = transaction; });
+  prisma.$transaction = callback => callback({
+    reconciliationRun: { async create({ data }) {
+      assert.equal(data.ownerId, ownerId);
+      return { id: "saved" };
+    } },
+    async $executeRaw(sql, runId, payload) {
+      const data = JSON.parse(payload);
+      assert.equal(runId, "saved");
+      assert.equal(data[0].evidence.related.length, 3);
+      saves++;
+      return data.length;
+    }
+  });
+  const headers = { Authorization: "Bearer valid" };
+  const limits = await request(api + "/reconcile/limits", { headers });
+  assert.equal((await limits.json()).maxRows, 10);
+  const oversized = new FormData();
+  oversized.append("files", new Blob(["id\n" + "1\n".repeat(11)]), "rows.csv");
+  const rejected = await request(api + "/reconcile/datasets/preview", {
+    method: "POST", headers, body: oversized, signal: AbortSignal.timeout(3000)
+  });
+  assert.equal(rejected.status, 413);
+  assert.match((await rejected.json()).message, /10 rows/);
   const body = new FormData();
   const plan = [];
   function add(role, csv, mapping) {
@@ -52,7 +70,7 @@ test("private routes use the verified account", async (t) => {
   add("registrations", "Reg No,Due\nR1,10", { registration_id: "Reg No", amount_due: "Due" });
   add("payments", "Ref,Tx,Paid,State\nR1,TX1,10,SUCCESS", { transaction_id: "Tx", amount: "Paid", status: "State" });
   add("attendees", "Ref,Person\nR1,A", { attendee_id: "Person" });
-  add("tickets", "Ref,Ticket\nR1,B", { ticket_id: "Ticket" });
+  add("tickets", "Ref,Ticket,QR\nR1,B,QR1", { ticket_id: "Ticket", qr_code: "QR" });
   add("reference", "Ref,Code\nR1,C", { reference_id: "Code" });
   body.append("plan", JSON.stringify(plan));
   async function post(path) {

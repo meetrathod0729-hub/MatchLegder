@@ -37,7 +37,7 @@ test("existing CSV fixtures still work", () => {
 
 test("five files resolve multi-hop joins independently of upload order", () => {
   const via = file("payments", "participant_id,txn_id,amount,status\nA1,T1,10,SUCCESS", "participant_id", "attendees", "attendee_id");
-  const tickets = file("tickets", "ticket_id,attendee_id\nQ1,A1", "attendee_id", "attendees", "attendee_id");
+  const tickets = file("tickets", "ticket_id,attendee_id,qr_code\nQ1,A1,QR1", "attendee_id", "attendees", "attendee_id");
   const reference = file("reference", "reference_id,booking_ref,label\nK1,R1,Group", "booking_ref");
   const data = run(via, tickets, reference, root, people);
   assert.equal(data.payments[0].registrationId, "R1");

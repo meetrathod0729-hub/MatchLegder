@@ -12,6 +12,127 @@ const money = (paise) => {
 
 export default function ExceptionReview({ result, onClose }) {
   if (!result) return null;
+  const status = result.status ?? result.classification;
+
+
+if (status === "QR_ALLOCATION_MISSING") {
+  const tickets = result.evidence?.tickets || [];
+
+  const relatedTickets = (
+    result.evidence?.related || []
+  ).filter(record => record.role === "Tickets/QRs");
+
+  return (
+    <section
+      id="exception-review"
+      className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold text-amber-700">
+            QR Allocation Investigation
+          </p>
+
+          <h2 className="mt-2 text-2xl font-bold">
+            {result.registrationId}
+          </h2>
+
+          <p className="mt-2 text-sm text-slate-500">
+            QR Allocation Missing
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium"
+        >
+          Close Review
+        </button>
+      </div>
+
+      <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <h3 className="font-semibold text-amber-900">
+          Why was this flagged?
+        </h3>
+
+        <p className="mt-2 text-sm text-amber-800">
+          {result.reason}
+        </p>
+      </div>
+
+      <div className="mt-6">
+        <h3 className="text-lg font-bold">
+          Ticket / QR Evidence
+        </h3>
+
+        <p className="mt-1 text-sm text-slate-500">
+          {tickets.length} linked ticket record(s)
+        </p>
+
+        {tickets.length === 0 ? (
+          <div className="mt-4 rounded-xl bg-slate-50 p-5">
+            <p className="font-semibold">
+              No linked ticket allocation found
+            </p>
+
+            <p className="mt-2 text-sm text-slate-500">
+              The uploaded tickets dataset contains no
+              record linked to this registration.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {tickets.map((ticket, index) => (
+              <div
+                key={index}
+                className="rounded-xl border border-slate-200 p-4"
+              >
+                <p className="font-semibold">
+                  Ticket Record {index + 1}
+                </p>
+
+                <p className="mt-2 text-sm">
+                  QR Code: {ticket.qr_code || "Not allocated"}
+                </p>
+
+                <p className="mt-1 text-sm text-slate-500">
+                  CSV Row: {ticket.sourceRow ?? "Unknown"}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {relatedTickets.length > 0 && (
+          <details className="mt-5 rounded-xl border border-slate-200 p-4">
+            <summary className="cursor-pointer font-semibold">
+              Additional mapped ticket fields
+            </summary>
+
+            {relatedTickets.map((ticket, index) => (
+              <div key={index} className="mt-3 text-sm">
+                {Object.entries(ticket)
+                  .filter(([key]) => key !== "role")
+                  .map(([key, value]) => (
+                    <p key={key} className="break-words">
+                      {key}: {String(value)}
+                    </p>
+                  ))}
+              </div>
+            ))}
+          </details>
+        )}
+      </div>
+
+      <p className="mt-6 rounded-xl bg-blue-50 p-4 text-sm text-blue-900">
+        This finding is based on uploaded allocation
+        records. It does not prove that a QR code was
+        never issued outside those records.
+      </p>
+    </section>
+  );
+}
 
   const registrations = result.evidence?.registrations || [];
   const payments = result.evidence?.payments || [];

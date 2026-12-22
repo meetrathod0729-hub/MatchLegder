@@ -1,31 +1,44 @@
 
 import prisma from "../config/prisma.js";
 
-export async function saveRun(ownerId, data) {
-  return prisma.reconciliationRun.create({
-    data: {
-      ownerId,
-      registrationCount: data.registrationCount,
-      paymentCount: data.paymentCount,
-      summary: data.summary,
-      
-results: {
-  create: data.results.map((item) => ({
-    id: item.id,
-    registrationId: item.registrationId,
-    classification: item.status,
-    reason: item.reason,
-    evidence: item.evidence
-  }))
+const timeout = Number(process.env.RECONCILIATION_TIMEOUT_MS ?? 1800000);
+if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2147483647) {
+  throw Error("Invalid RECONCILIATION_TIMEOUT_MS");
 }
+const batchSize = 10000;
 
-    },
-    include: {
-      results: {
-        orderBy: { createdAt: "asc" }
+export async function saveRun(ownerId, data) {
+  const { registrationCount, paymentCount, summary, results } = data;
+  // Keep every batch in the same transaction so partial runs never become visible.
+  return prisma.$transaction(async tx => {
+    const run = await tx.reconciliationRun.create({
+      data: { ownerId, registrationCount, paymentCount, summary },
+      select: { id: true }
+    });
+    const started = Date.now();
+    for (let i = 0; i < results.length; i += batchSize) {
+      const batch = results.slice(i, i + batchSize).map(item => ({
+        id: item.id,
+        registration: item.registrationId,
+        classification: item.status,
+        reason: item.reason,
+        evidence: item.evidence
+      }));
+      // Bind one JSON payload instead of thousands of individual SQL parameters.
+      const inserted = await tx.$executeRaw`
+        INSERT INTO "ReconciliationResult"
+          ("id", "runId", "registrationId", "classification", "reason", "evidence", "updatedAt")
+        SELECT id, ${run.id}::uuid, registration, classification, reason, evidence, CURRENT_TIMESTAMP
+        FROM jsonb_to_recordset(${JSON.stringify(batch)}::jsonb)
+          AS rows(id uuid, registration text, classification text, reason text, evidence jsonb)
+      `;
+      if (inserted !== batch.length) throw Error("Incomplete reconciliation batch");
+      if (results.length > batchSize) {
+        console.info("Reconciliation pending commit: %d/%d rows (%d ms)", i + inserted, results.length, Date.now() - started);
       }
     }
-  });
+    return run;
+  }, { timeout });
 }
 
 export function listRuns(ownerId) {

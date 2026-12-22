@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { requestDatasets } from "../../api/reconcile.js";
+import { useEffect, useState } from "react";
+import { getUploadLimits, requestDatasets } from "../../api/reconcile.js";
 import { fields, required, roles, suggest, validatePlan } from "../../../../packages/reconciliation-engine/src/datasets.js";
 
 const steps = ["Files & roles", "Map columns", "Join datasets", "Review"];
@@ -80,6 +80,11 @@ export default function ImportWizard({ onComplete }) {
   const [error, setError] = useState("");
   const [counts, setCounts] = useState({});
 
+  const [limits, setLimits] = useState(null);
+  useEffect(() => {
+    getUploadLimits().then(setLimits).catch(() => setLimits(null));
+  }, []);
+
   function change(next) {
     setError("");
     setFiles(next);
@@ -98,10 +103,17 @@ export default function ImportWizard({ onComplete }) {
     event.target.value = "";
     if (!batch.length) return;
     if (files.length + batch.length > 5) return setError("Choose up to five files in total.");
-    if (batch.some(f => !/\.csv$/i.test(f.name) || f.size > 2097152)) {
-      return setError("Choose CSV files up to 2 MB each.");
+    if (batch.some(f => !/\.csv$/i.test(f.name))) {
+      return setError("Choose CSV files only.");
     }
-    const fingerprints = [...files.map(f => f.file), ...batch].map(f => JSON.stringify([f.name, f.size, f.lastModified]));
+    if (limits && batch.some(file => file.size > limits.fileBytes)) {
+      return setError("Maximum " + limits.fileBytes / 1048576 + " MiB per CSV.");
+    }
+    const combined = [...files.map(f => f.file), ...batch];
+    if (limits && combined.reduce((sum, file) => sum + file.size, 0) > limits.maxBytes) {
+      return setError("Maximum " + limits.maxBytes / 1048576 + " MiB across all CSV files.");
+    }
+    const fingerprints = combined.map(f => JSON.stringify([f.name, f.size, f.lastModified]));
     if (new Set(fingerprints).size !== fingerprints.length) return setError("This file was already added.");
     setBusy(true);
     setError("");
@@ -177,7 +189,7 @@ export default function ImportWizard({ onComplete }) {
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 p-5">
             <div>
               <p className="font-semibold">{files.length} of 5 files added</p>
-              <p className="mt-1 text-sm text-slate-500">2–5 CSV files · 2 MB and 10,000 rows each</p>
+              <p className="mt-1 text-sm text-slate-500">2–5 CSV files · {limits ? <>{limits.fileBytes / 1048576} MiB and {limits.maxRows.toLocaleString()} rows per file ? {limits.maxBytes / 1048576} MiB and {limits.maxCells.toLocaleString()} cells total</> : "Server checks upload limits"}</p>
             </div>
             {files.length < 5 && <label className={primary + " cursor-pointer focus-within:ring-2"}>
               + Add CSV files

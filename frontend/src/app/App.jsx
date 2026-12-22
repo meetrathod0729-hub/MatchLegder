@@ -194,6 +194,13 @@ export default function App({ email, onLogout }) {
     page
   ]);
 
+  const [resultPage, setResultPage] = useState(0);
+  const pageSize = 100;
+  const lastPage = Math.max(0, Math.ceil(filteredResults.length / pageSize) - 1);
+  const currentPage = Math.min(resultPage, lastPage);
+  const offset = currentPage * pageSize;
+  useEffect(() => setResultPage(0), [page, search, statusFilter, scopeFilter, result?.runId]);
+
   const availableStatuses = useMemo(
     () => [...new Set(allResults.map((item) => item.status))],
     [allResults]
@@ -455,7 +462,7 @@ export default function App({ email, onLogout }) {
               aria-live="polite"
               className="mt-4 text-xs text-slate-500"
             >
-              Showing {filteredResults.length} of{" "}
+              Showing {filteredResults.length ? offset + 1 : 0}?{Math.min(offset + pageSize, filteredResults.length)} of{" "}
               {page === "exceptions"
                 ? exceptionCount
                 : allResults.length}{" "}
@@ -463,6 +470,13 @@ export default function App({ email, onLogout }) {
             </p>
           </div>
 
+          {lastPage > 0 && (
+            <nav aria-label="Results pages" className="flex items-center justify-end gap-4 px-4 py-3 text-sm">
+              <button disabled={!currentPage} className="disabled:opacity-40" onClick={() => setResultPage(currentPage - 1)}>Previous</button>
+              <span>Page {currentPage + 1} of {lastPage + 1}</span>
+              <button disabled={currentPage === lastPage} className="disabled:opacity-40" onClick={() => setResultPage(currentPage + 1)}>Next</button>
+            </nav>
+          )}
           {/* Table */}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
@@ -481,7 +495,7 @@ export default function App({ email, onLogout }) {
               </thead>
 
               <tbody>
-                {filteredResults.map((item, index) => (
+                {filteredResults.slice(offset, offset + pageSize).map((item, index) => (
                   <tr
                     key={item.id || `${item.registrationId}-${index}`}
                     className={`ml-result-row border-t border-slate-100 ${

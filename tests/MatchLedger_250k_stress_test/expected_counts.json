@@ -1,0 +1,26 @@
+{
+  "dataset": "Synthetic MatchLedger deterministic stress test; not real customers",
+  "registrations": 250000,
+  "payment_rows": 250000,
+  "ticket_rows": 225000,
+  "expected_payment_groups": {
+    "registrations_without_payment": 12500,
+    "registrations_pending_payment": 12500,
+    "registrations_with_amount_mismatch": 12500,
+    "registrations_with_single_successful_500_payment": 212500,
+    "unlinked_successful_payments": 12500
+  },
+  "expected_qr_groups": {
+    "registrations_with_no_ticket_row": 25000,
+    "registrations_with_blank_qr": 25000,
+    "registrations_with_allocated_qr": 200000,
+    "total_qr_allocation_missing": 50000
+  },
+  "notes": [
+    "Amounts are decimal rupees, e.g. 500.00. Confirm your CSV parser interprets this format.",
+    "Counts above describe deliberately planted input conditions. Exact app statuses depend on matching engine rules.",
+    "Files exceed current MatchLedger upload and row-count limits. Do not raise limits without redesigning memory use.",
+    "Unlinked payment rows are expected to be classified separately by reconciliation matching.",
+    "QR checks must not be claimed as passed unless the entire dataset is processed."
+  ]
+}

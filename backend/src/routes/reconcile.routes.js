@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import multer from "multer";
@@ -7,20 +6,35 @@ import { prepareDatasets } from "../services/datasets.js";
 import { reconcile } from "../../../packages/reconciliation-engine/src/match.js";
 
 import {
-  previewCsv,
-  parseRegistrations,
-  parsePayments
+  csvStorage, fileBytes, limit, uploadLimits, registrationRows, paymentRows
 } from "../services/parseCsv.js";
 
 import { saveRun } from "../services/reconciliationStore.js";
 
 const router = Router();
 
+router.get("/limits", (req, res) => res.json(uploadLimits));
+
+const maxImports = limit("CSV_MAX_CONCURRENT", 1);
+let activeImports = 0;
+router.use((req, res, next) => {
+  if (req.method !== "POST") return next();
+  if (activeImports >= maxImports) {
+    res.set("Retry-After", "10");
+    return res.status(429).json({ success: false, message: "Another import is running. Retry shortly." });
+  }
+  activeImports++;
+  res.once("close", () => { activeImports--; });
+  next();
+});
+
 // File upload configuration
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: csvStorage,
   limits: {
-    fileSize: 2 * 1024 * 1024,
+    fileSize: fileBytes + 1,
+    fields: 1,
+    fieldSize: 65536,
     files: 5
   },
   fileFilter(req, file, callback) {
@@ -108,13 +122,9 @@ router.post("/preview", uploadFiles, (req, res) => {
   try {
     const files = getFiles(req);
 
-    const registrationPreview = previewCsv(
-      files.registrations.buffer
-    );
+    const registrationPreview = files.registrations.csv;
 
-    const paymentPreview = previewCsv(
-      files.payments.buffer
-    );
+    const paymentPreview = files.payments.csv;
 
     return res.status(200).json({
       success: true,
@@ -135,7 +145,7 @@ const datasets = upload.array("files", 5);
 router.post("/datasets/preview", datasets, (req, res) => {
   try {
     if (!req.files?.length) throw Error("Select a CSV file.");
-    res.json({ success: true, data: req.files.map(file => previewCsv(file.buffer)) });
+    res.json({ success: true, data: req.files.map(file => file.csv) });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
   }
@@ -157,8 +167,8 @@ function legacyData(req) {
   const files = getFiles(req);
   const mapping = parseMapping(req.body.mapping);
   return {
-    registrations: parseRegistrations(files.registrations.buffer, mapping.registrations),
-    payments: parsePayments(files.payments.buffer, mapping.payments),
+    registrations: registrationRows(files.registrations.csv, mapping.registrations),
+    payments: paymentRows(files.payments.csv, mapping.payments),
     related: new Map()
   };
 }
@@ -166,54 +176,102 @@ function legacyData(req) {
 router.post("/", uploadFiles, run);
 router.post("/datasets", datasets, run);
 
+
+
 async function run(req, res) {
   let reconciliationData;
 
   // Stage 1: Validate and reconcile uploaded data
   try {
-    const { registrations, payments, related } =
-      Array.isArray(req.files) ? prepare(req) : legacyData(req);
+    const {
+      registrations,
+      payments,
+      related,
+      qrExceptions = []
+    } = Array.isArray(req.files)
+      ? prepare(req)
+      : legacyData(req);
 
-    // Execute existing matching engine
-    const results = reconcile(registrations, payments);
+    // Step A: Run the existing payment reconciliation.
+    const paymentResults = reconcile(registrations, payments);
 
-    // Index normalized records for evidence lookup
     const registrationsById =
       groupByRegistrationId(registrations);
 
     const paymentsById =
       groupByRegistrationId(payments);
 
-    // Attach evidence and stable IDs to every result
-    const detailedResults = results.map((item) => ({
-      ...item,
+    // Step B: Prepare payment results for storage.
+    const detailedPaymentResults = paymentResults.map(
+      (item) => ({
+        ...item,
+        id: randomUUID(),
 
-      id: randomUUID(),
+        evidence: {
+          related: related.get(item.registrationId) || [],
+          registrations:
+            registrationsById.get(item.registrationId) || [],
+          payments:
+            paymentsById.get(item.registrationId) || []
+        },
 
-      evidence: {
-        related: related.get(item.registrationId) || [],
-        registrations:
-          registrationsById.get(item.registrationId) || [],
+        reviewStatus: "OPEN",
+        reviewNote: null,
+        version: 0
+      })
+    );
 
-        payments:
-          paymentsById.get(item.registrationId) || []
-      },
+    // Step C: Convert QR exceptions into results
+    // that our existing database can store.
+    const detailedQrResults = qrExceptions.map(
+      (issue) => ({
+        id: randomUUID(),
+        registrationId: issue.registrationId,
+        status: issue.status,
+        reason: issue.reason,
 
-      reviewStatus: "OPEN",
-      reviewNote: null,
-      version: 0
-    }));
+        evidence: {
+          related: related.get(issue.registrationId) || [],
+          registrations:
+            registrationsById.get(issue.registrationId) || [],
+          payments:
+            paymentsById.get(issue.registrationId) || [],
+          tickets: issue.evidence?.tickets || []
+        },
+
+        reviewStatus: "OPEN",
+        reviewNote: null,
+        version: 0
+      })
+    );
+
+    // Step D: Combine both result types.
+    // Payment classifications remain unchanged.
+    const detailedResults = [
+      ...detailedPaymentResults,
+      ...detailedQrResults
+    ];
 
     const summary = createSummary(detailedResults);
 
     reconciliationData = {
       registrationCount: registrations.length,
       paymentCount: payments.length,
+
       summary,
-      results: detailedResults
+      results: detailedResults,
+
+      qrExceptions,
+      qrSummary: {
+        missingAllocations: detailedQrResults.length
+      }
     };
+
   } catch (error) {
-    console.error("Reconciliation validation failed:", error.message);
+    console.error(
+      "Reconciliation validation failed:",
+      error.message
+    );
 
     return res.status(400).json({
       success: false,
@@ -221,9 +279,12 @@ async function run(req, res) {
     });
   }
 
-  // Stage 2: Persist the completed reconciliation
+  // Stage 2: Persist all results in PostgreSQL.
   try {
-    const savedRun = await saveRun(req.userId, reconciliationData);
+    const savedRun = await saveRun(
+      req.userId,
+      reconciliationData
+    );
 
     return res.status(201).json({
       success: true,
@@ -233,8 +294,12 @@ async function run(req, res) {
         ...reconciliationData
       }
     });
+
   } catch (error) {
-    console.error("Failed to save reconciliation:", error);
+    console.error(
+      "Failed to save reconciliation:",
+      error
+    );
 
     return res.status(500).json({
       success: false,

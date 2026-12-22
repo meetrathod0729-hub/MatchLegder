@@ -1,3 +1,4 @@
+import { fileBytes } from "./services/parseCsv.js";
 import express from "express";
 import requireUser from "./middleware/auth.js";
 import cors from "cors";
@@ -25,6 +26,11 @@ app.use(express.json({ limit: "20kb" }));
 app.use("/api/runs", runsRoutes);
 
 app.use((error, req, res, next) => {
+  if (error.code === "CSV_LIMIT" || error.code === "LIMIT_FILE_SIZE") {
+    const message = error.code === "CSV_LIMIT" ? error.message :
+      "Maximum " + fileBytes / 1024 ** 2 + " MiB per CSV.";
+    return res.status(413).json({ success: false, message });
+  }
   console.error("Upload error:", error.message);
 
   res.status(400).json({

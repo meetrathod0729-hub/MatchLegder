@@ -1,0 +1,4 @@
+transaction_id,registration_id,amount,status
+TXN-101,REG-101,500.00,SUCCESS
+TXN-102,REG-102,500.00,SUCCESS
+TXN-103,REG-103,500.00,SUCCESS
