@@ -7,8 +7,8 @@ export const roles = {
 };
 
 export const fields = {
-  registrations: ["registration_id", "amount_due", "attendee_id", "reference_id"],
-  payments: ["transaction_id", "amount", "status", "registration_id", "attendee_id", "ticket_id"],
+  registrations: ["registration_id", "amount_due", "attendee_id", "reference_id","name","email"],
+  payments: ["transaction_id", "amount", "status", "registration_id", "attendee_id", "ticket_id","name","email"],
   attendees: ["attendee_id", "registration_id", "name", "email", "reference_id"],
   tickets: ["ticket_id", "registration_id", "attendee_id", "qr_code"],
   reference: ["reference_id", "registration_id", "label"]
@@ -28,7 +28,8 @@ const aliases = {
   attendee_id: ["participantid", "attendeeno"],
   ticket_id: ["ticketno", "ticketnumber", "qr"],
   reference_id: ["refid", "code", "id"],
-  name: ["fullname", "attendeename"]
+  name: ["fullname", "attendeename","payername","customername"],
+  email: ["emailaddress","customeremail","payeremail","participantemail"],
 };
 
 export function suggest(role, headers) {

@@ -175,7 +175,15 @@ export function registrationRows({ headers, rows }, mapping) {
       amountDuePaise: toPaise(
         row[fields.amount_due],
         index + 2
-      )
+      ),
+        name: mapping?.name
+    ? String(row[mapping.name] ?? "").trim()
+    : "",
+
+  email: mapping?.email
+    ? String(row[mapping.email] ?? "").trim()
+        .toLowerCase()
+    : ""
     };
   });
 }
@@ -207,7 +215,15 @@ export function paymentRows({ headers, rows }, mapping, ids) {
       registrationId,
       transactionId,
       amountPaise: toPaise(row[fields.amount], index + 2),
-      status
+      status,
+      name: mapping?.name
+  ? String(row[mapping.name] ?? "").trim()
+  : "",
+
+email: mapping?.email
+  ? String(row[mapping.email] ?? "").trim()
+      .toLowerCase()
+  : ""
     };
   });
 }
