@@ -1,0 +1,4 @@
+registration_id,amount_due,name,email
+REG-101,500.00,Aman Shah,aman@example.com
+REG-102,500.00,Rahul Sharma,rahul@example.com
+REG-103,750.00,Priya Mehta,priya@example.com

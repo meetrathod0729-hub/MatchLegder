@@ -3,6 +3,7 @@ import { useEffect } from "react";
 const navigation = [
   { id: "overview", label: "Overview" },
   { id: "imports", label: "New Import" },
+  { id: "history", label: "Saved History" },
   { id: "results", label: "Results" },
   { id: "exceptions", label: "Exceptions" },
   { id: "reports", label: "Reports" }
@@ -24,6 +25,12 @@ function NavIcon({ name, size = 20 }) {
   const paths = {
     overview: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
     imports: <><path d="M12 16V3m0 0L7 8m5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></>,
+    history: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </>
+    ),
     results: <><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></>,
     exceptions: <><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3h.01"/></>,
     reports: <><path d="M4 20h16M7 16V9m5 7V4m5 12v-5"/></>,
@@ -88,7 +95,7 @@ export default function Sidebar({ page, onNavigate, collapsed, onToggleCollapse,
         {!collapsed && (
           <div className="mt-auto rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-sm font-bold">Personal workspace</p>
-            <p className="mt-2 text-xs leading-5 text-slate-500">Your latest reconciliation is available in this session. Saved run history is still in development.</p>
+            <p className="mt-2 text-xs leading-5 text-slate-500">Your reconciliation runs can be accessed from Saved History.</p>
           </div>
         )}
       </aside>

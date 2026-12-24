@@ -330,6 +330,15 @@ input:focus-visible {
   background-color: #41252d !important;
 }
 
+:root[data-theme="dark"] .ml-suggestion {
+  background-color: #28233e;
+  border-color: #7661aa;
+}
+
+:root[data-theme="dark"] .ml-suggestion :is(.text-violet-700, .text-violet-900) {
+  color: #d4c5ff;
+}
+
 :root[data-theme="dark"] [class~="bg-blue-50"] {
   background-color: #192b40 !important;
 }

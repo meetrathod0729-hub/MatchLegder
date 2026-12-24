@@ -35,6 +35,7 @@ test("private routes use the verified account", async (t) => {
   assert.equal((await request(api + "/runs?ownerId=other", { headers: { Authorization: "Bearer valid" } })).status, 200);
 
   let saves = 0;
+  let stored;
   const transaction = prisma.$transaction;
   t.after(() => { prisma.$transaction = transaction; });
   prisma.$transaction = callback => callback({
@@ -44,6 +45,7 @@ test("private routes use the verified account", async (t) => {
     } },
     async $executeRaw(sql, runId, payload) {
       const data = JSON.parse(payload);
+      stored = data;
       assert.equal(runId, "saved");
       assert.equal(data[0].evidence.related.length, 3);
       saves++;
@@ -67,8 +69,15 @@ test("private routes use the verified account", async (t) => {
     plan.push({ role, mapping, join: role === "registrations" ? null :
       { parent: "registrations", source: "Ref", target: "Reg No" } });
   }
-  add("registrations", "Reg No,Due\nR1,10", { registration_id: "Reg No", amount_due: "Due" });
-  add("payments", "Ref,Tx,Paid,State\nR1,TX1,10,SUCCESS", { transaction_id: "Tx", amount: "Paid", status: "State" });
+  add("registrations", "Reg No,Due,Email\nR1,10,a@example.com",
+    { registration_id: "Reg No", amount_due: "Due", email: "Email" });
+  add("payments", [
+    "Ref,Tx,Paid,State,Email",
+    "R1,TX1,10,SUCCESS,a@example.com",
+    "WRONG,TX2,10,SUCCESS,A@example.com",
+    "OTHER,TX3,10,SUCCESS,a@example.com",
+    "UNKNOWN,TX3,10,SUCCESS,"
+  ].join("\n"), { transaction_id: "Tx", amount: "Paid", status: "State", email: "Email" });
   add("attendees", "Ref,Person\nR1,A", { attendee_id: "Person" });
   add("tickets", "Ref,Ticket,QR\nR1,B,QR1", { ticket_id: "Ticket", qr_code: "QR" });
   add("reference", "Ref,Code\nR1,C", { reference_id: "Code" });
@@ -84,6 +93,19 @@ test("private routes use the verified account", async (t) => {
   assert.equal((await post("/preview")).length, 5);
   assert.equal((await post("/review")).payments, 1);
   assert.equal(saves, 0);
-  assert.equal((await post("")).summary.MATCHED, 1);
+  const run = await post("");
+  assert.equal(run.summary.MATCHED, 1);
+  assert.equal(run.summary.UNLINKED_PAYMENT, 3);
+  const exception = run.results.find(row => row.transactionId === "TX2");
+  assert.equal(exception.status, "UNLINKED_PAYMENT");
+  assert.equal(exception.registrationId, "WRONG");
+  assert.equal(exception.evidence.suggestedMatch.suggestedRegistrationId, "R1");
+  assert.equal(exception.evidence.suggestedMatch.requiresReview, true);
+  for (const row of run.results.filter(row => row.id !== exception.id)) {
+    assert.equal(row.evidence.suggestedMatch, null);
+  }
+  const saved = stored.find(row => row.id === exception.id);
+  assert.equal(saved.classification, "UNLINKED_PAYMENT");
+  assert.deepEqual(saved.evidence, exception.evidence);
   assert.equal(saves, 1);
 });

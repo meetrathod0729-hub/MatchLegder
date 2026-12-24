@@ -138,3 +138,99 @@ test("ignores pending payments", () => {
     []
   );
 });
+
+test("rejects duplicate transaction suggestions", () => {
+  const registrations = [
+    {
+      registrationId: "REG-101",
+      email: "rahul@example.com",
+      amountDuePaise: 50000
+    }
+  ];
+
+  const payments = [
+    {
+      registrationId: "WRONG-101",
+      transactionId: "TXN-DUP",
+      email: "rahul@example.com",
+      amountPaise: 50000,
+      status: "SUCCESS"
+    },
+    {
+      registrationId: "WRONG-102",
+      transactionId: "TXN-DUP",
+      email: "other@example.com",
+      amountPaise: 50000,
+      status: "SUCCESS"
+    }
+  ];
+
+  assert.deepEqual(
+    suggestPaymentMatches(registrations, payments),
+    []
+  );
+});
+
+test("rejects competing payments for one registration", () => {
+  const registrations = [
+    {
+      registrationId: "REG-101",
+      email: "rahul@example.com",
+      amountDuePaise: 50000
+    }
+  ];
+
+  const payments = [
+    {
+      registrationId: "WRONG-101",
+      transactionId: "TXN-101",
+      email: "rahul@example.com",
+      amountPaise: 50000,
+      status: "SUCCESS"
+    },
+    {
+      registrationId: "WRONG-102",
+      transactionId: "TXN-102",
+      email: "rahul@example.com",
+      amountPaise: 50000,
+      status: "SUCCESS"
+    }
+  ];
+
+  assert.deepEqual(
+    suggestPaymentMatches(registrations, payments),
+    []
+  );
+});
+
+test("rejects suggestions for already-paid registrations", () => {
+  const registrations = [
+    {
+      registrationId: "REG-101",
+      email: "rahul@example.com",
+      amountDuePaise: 50000
+    }
+  ];
+
+  const payments = [
+    {
+      registrationId: "REG-101",
+      transactionId: "TXN-PAID",
+      email: "rahul@example.com",
+      amountPaise: 50000,
+      status: "SUCCESS"
+    },
+    {
+      registrationId: "WRONG-101",
+      transactionId: "TXN-OTHER",
+      email: "rahul@example.com",
+      amountPaise: 50000,
+      status: "SUCCESS"
+    }
+  ];
+
+  assert.deepEqual(
+    suggestPaymentMatches(registrations, payments),
+    []
+  );
+});

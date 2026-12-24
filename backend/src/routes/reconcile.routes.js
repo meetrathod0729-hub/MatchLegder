@@ -2,9 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import multer from "multer";
 import { prepareDatasets } from "../services/datasets.js";
-
+import { suggestPaymentMatches } from "../../../packages/reconciliation-engine/src/suggestions.js";
 import { reconcile } from "../../../packages/reconciliation-engine/src/match.js";
-
 import {
   csvStorage, fileBytes, limit, uploadLimits, registrationRows, paymentRows
 } from "../services/parseCsv.js";
@@ -194,6 +193,19 @@ async function run(req, res) {
 
     // Step A: Run the existing payment reconciliation.
     const paymentResults = reconcile(registrations, payments);
+    const suggestions = suggestPaymentMatches(registrations, payments);
+    const suggestionsByTransaction = new Map();
+    for (const suggestion of suggestions) {
+      suggestionsByTransaction.set(suggestion.transactionId, suggestion);
+    }
+
+    // A repeated transaction ID cannot identify a single payment reliably.
+    const seen = new Set();
+    for (const { transactionId } of payments) {
+      if (!suggestionsByTransaction.has(transactionId)) continue;
+      if (seen.has(transactionId)) suggestionsByTransaction.delete(transactionId);
+      else seen.add(transactionId);
+    }
 
     const registrationsById =
       groupByRegistrationId(registrations);
@@ -202,8 +214,12 @@ async function run(req, res) {
       groupByRegistrationId(payments);
 
     // Step B: Prepare payment results for storage.
-    const detailedPaymentResults = paymentResults.map(
-      (item) => ({
+    const detailedPaymentResults = paymentResults.map(item => {
+      const suggestion = item.status === "UNLINKED_PAYMENT"
+        ? suggestionsByTransaction.get(item.transactionId)
+        : undefined;
+
+      return {
         ...item,
         id: randomUUID(),
 
@@ -212,14 +228,15 @@ async function run(req, res) {
           registrations:
             registrationsById.get(item.registrationId) || [],
           payments:
-            paymentsById.get(item.registrationId) || []
+            paymentsById.get(item.registrationId) || [],
+          suggestedMatch: suggestion ?? null
         },
 
         reviewStatus: "OPEN",
         reviewNote: null,
         version: 0
-      })
-    );
+      };
+    });
 
     // Step C: Convert QR exceptions into results
     // that our existing database can store.

@@ -1,11 +1,10 @@
-
 import { Router } from "express";
 import { z } from "zod";
-
 import {
   listRuns,
   getRun,
-  updateReview
+  updateReview,
+  listRunResults
 } from "../services/reconciliationStore.js";
 
 const router = Router();
@@ -117,5 +116,63 @@ router.patch("/results/:id/review", async (req, res) => {
     });
   }
 });
+
+
+router.get("/:id/results", async (req, res) => {
+  const { id } = req.params;
+
+  if (!z.uuid().safeParse(id).success) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid run ID"
+    });
+  }
+
+  const querySchema = z.object({
+    page: z.coerce.number().int().min(1).max(100000),
+    pageSize: z.coerce.number().int().min(1).max(100)
+  });
+
+  const parsed = querySchema.safeParse({
+    page: req.query.page ?? 1,
+    pageSize: req.query.pageSize ?? 100
+  });
+
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid pagination parameters"
+    });
+  }
+
+  try {
+    const data = await listRunResults(
+      req.userId,
+      id,
+      parsed.data.page,
+      parsed.data.pageSize
+    );
+
+    if (!data) {
+      return res.status(404).json({
+        success: false,
+        message: "Run not found"
+      });
+    }
+
+    return res.json({
+      success: true,
+      data
+    });
+  } catch (error) {
+    console.error("Load run results failed:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load run results"
+    });
+  }
+});
+
 
 export default router;

@@ -59,17 +59,21 @@ export function listRuns(ownerId) {
   });
 }
 
+
 export function getRun(ownerId, id) {
-  return prisma.reconciliationRun.findUnique({
-    where: { id, ownerId },
-    include: {
-      results: {
-        orderBy: { createdAt: "asc" },
-        include: {
-          events: {
-            orderBy: { createdAt: "asc" }
-          }
-        }
+  return prisma.reconciliationRun.findFirst({
+    where: {
+      id,
+      ownerId
+    },
+    select: {
+      id: true,
+      registrationCount: true,
+      paymentCount: true,
+      summary: true,
+      createdAt: true,
+      _count: {
+        select: { results: true }
       }
     }
   });
@@ -135,4 +139,62 @@ export async function updateReview(
 
     return { result };
   });
+}
+
+
+export async function listRunResults(
+  ownerId,
+  runId,
+  page = 1,
+  pageSize = 100
+) {
+  const run = await prisma.reconciliationRun.findFirst({
+    where: {
+      id: runId,
+      ownerId
+    },
+    select: { id: true }
+  });
+
+  if (!run) {
+    return null;
+  }
+
+  const where = {
+    runId,
+    run: { ownerId }
+  };
+
+  const [total, results] = await Promise.all([
+    prisma.reconciliationResult.count({ where }),
+
+    prisma.reconciliationResult.findMany({
+      where,
+      orderBy: [
+        { createdAt: "asc" },
+        { id: "asc" }
+      ],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true,
+        registrationId: true,
+        classification: true,
+        reason: true,
+        evidence: true,
+        reviewStatus: true,
+        reviewNote: true,
+        version: true,
+        createdAt: true
+      }
+    })
+  ]);
+
+  return {
+    results,
+    total,
+    page,
+    pageSize,
+    totalPages: Math.ceil(total / pageSize)
+  };
 }

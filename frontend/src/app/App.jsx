@@ -3,6 +3,7 @@ import ImportWizard from "../features/imports/ImportWizard.jsx";
 import ExceptionReview from "../features/exceptions/ExceptionReview.jsx";
 import ReportsPanel from "../features/reports/ReportsPanel.jsx";
 import Sidebar, { NavIcon } from "../features/navigations/Sidebar.jsx";
+import SavedHistory from "../features/history/SavedHistory.jsx";
 
 const statusLabels = {
   MATCHED: "Matched",
@@ -685,6 +686,7 @@ export default function App({ email, onLogout }) {
                 <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
                   {page === "overview" && "Workspace Overview"}
                   {page === "imports" && "New Reconciliation"}
+                  {page === "history" && "Reconciliation History"}
                   {page === "results" && "Reconciliation Results"}
                   {page === "exceptions" && "Exception Investigation"}
                   {page === "reports" && "Reports & Exports"}
@@ -695,6 +697,8 @@ export default function App({ email, onLogout }) {
                     "A clear snapshot of your latest reconciliation."}
                   {page === "imports" &&
                     "Upload, map, validate and reconcile your records."}
+                  {page === "history" &&
+                    "Revisit your saved reconciliation runs and investigate previous findings."}
                   {page === "results" &&
                     "Search classifications and inspect supporting evidence."}
                   {page === "exceptions" &&
@@ -873,6 +877,8 @@ export default function App({ email, onLogout }) {
             {page === "imports" && (
               <ImportWizard onComplete={handleImportComplete} />
             )}
+
+            {page === "history" && <SavedHistory />}
 
             {/* Results and exceptions share the same table */}
             {(page === "results" || page === "exceptions") &&

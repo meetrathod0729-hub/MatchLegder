@@ -12,6 +12,7 @@ const money = (paise) => {
 
 export default function ExceptionReview({ result, onClose }) {
   if (!result) return null;
+  const suggestedMatch = result.evidence?.suggestedMatch;
   const status = result.status ?? result.classification;
 
 
@@ -148,7 +149,7 @@ if (status === "QR_ALLOCATION_MISSING") {
     0
   );
 
-  const isMismatch = result.status === "AMOUNT_MISMATCH";
+  const isMismatch = status === "AMOUNT_MISMATCH";
 
   const difference = result.differencePaise;
 
@@ -184,7 +185,7 @@ if (status === "QR_ALLOCATION_MISSING") {
           </h2>
 
           <p className="mt-2 text-sm text-slate-500">
-            {result.status.replaceAll("_", " ")}
+            {status.replaceAll("_", " ")}
           </p>
         </div>
 
@@ -208,6 +209,63 @@ if (status === "QR_ALLOCATION_MISSING") {
             {result.reason}
           </p>
         </div>
+
+        {/* Intelligent matching suggestion */}
+        {status === "UNLINKED_PAYMENT" && suggestedMatch && (
+          <section className="ml-suggestion rounded-xl border border-violet-300 bg-violet-50 p-5 wrap-anywhere">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-violet-700">
+                  MatchLedger Intelligence
+                </p>
+                <h3 className="mt-2 text-lg font-bold text-slate-900">
+                  Suggested Fix
+                </h3>
+              </div>
+              <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-800">
+                Human Review Required
+              </span>
+            </div>
+
+            <div className="mt-5 rounded-lg border border-violet-200 bg-white p-4">
+              <p className="text-sm text-slate-500">Possible Registration</p>
+              <p className="mt-1 text-xl font-bold text-violet-700">
+                {suggestedMatch.suggestedRegistrationId}
+              </p>
+              <p className="mt-2 text-sm text-slate-600">
+                Transaction: {suggestedMatch.transactionId}
+              </p>
+              <p className="mt-1 text-sm text-slate-600">
+                Original reference: {suggestedMatch.originalRegistrationId}
+              </p>
+            </div>
+
+            <div className="mt-5">
+              <h4 className="font-semibold text-slate-900">
+                Why this match was suggested
+              </h4>
+              <ul className="mt-3 space-y-2">
+                {suggestedMatch.reasons?.map((reason, index) => (
+                  <li key={index} className="flex items-start gap-2 text-sm text-slate-700">
+                    <span aria-hidden="true" className="text-emerald-700">✓</span>
+                    <span>{reason}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="mt-5 rounded-lg bg-white p-4">
+              <p className="text-sm font-semibold text-slate-900">Recommended Action</p>
+              <p className="mt-2 text-sm leading-6 text-slate-700">
+                {suggestedMatch.suggestedAction}
+              </p>
+            </div>
+            <p className="mt-4 text-xs leading-5 text-violet-900">
+              This is an evidence-based suggestion, not a verified payment match.
+              MatchLedger has not modified any uploaded records.
+            </p>
+          </section>
+        )}
 
         {/* Amount summary */}
         <div
@@ -399,7 +457,7 @@ if (status === "QR_ALLOCATION_MISSING") {
         )}
 
         {/* Disclaimer */}
-        {result.status !== "MATCHED" && (
+        {status !== "MATCHED" && (
           <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
             <p className="text-sm leading-6 text-blue-900">
               This discrepancy requires human investigation.
